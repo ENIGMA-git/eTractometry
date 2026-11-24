@@ -1,4 +1,5 @@
 .DS_Store
 bin/dsistudio.sif
+bin/enigma_tractometry.sif
 run_script
 test
