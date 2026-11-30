@@ -1,1 +1,4 @@
-1 SuperiorLongitudinalFasciculus1
+0 OpticRadiationL
+1 OpticRadiationR
+2 FornixL
+3 FornixR
