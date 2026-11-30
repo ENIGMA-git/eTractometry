@@ -75,6 +75,38 @@ python tract_pipeline.py ... --profile slurm,apptainer --queue <partition> \
 
 - `reports/`: Nextflow logs, trace and a log file per task.
 
+### Quality control
+
+`quality_control.py` improve the quality control user experience with a virtual server:
+
+```sh
+conda activate eTractometry
+python quality_control.py visual_qc /path/to/output_dir/QC_HTML/maps/
+
+# Optionally start with a report whose filename contains "Fornix":
+python quality_control.py visual_qc /path/to/output_dir/QC_HTML/tracts/ --start Fornix
+```
+
+The local server opens a browser and loads and saves each report's QC CSV
+directly. Keep it running while reviewing reports; press Ctrl+C to stop it.
+
+Combine the per-figure QC sheets into one dataset CSV:
+
+```sh
+python quality_control.py combine_qc \
+    --input_dir /path/to/output_dir/QC_HTML \
+    --output_dir /path/to/output_dir/spreadsheets
+```
+
+The output is `<dataset>_visual_qc.csv`, with the dataset name inferred from the
+input CSVs. Use `--dataset MySite` to set the output dataset name, or
+`--pass_unreviewed` to replace `Unreviewed` QC values with `PASS`.
+Run `python quality_control.py <command> --help` for either command's options.
+The same operations are available in Python as
+`visual_qc(input_dir, start=None)` and
+`combine_qc(input_dir, output_dir, dataset=None, pass_unreviewed=False)` from the
+`quality_control` module. `combine_qc` returns the output CSV path.
+
 #### Contact: Tractometry team <enigma@ini.usc.edu>
 
 If you use eTractometry, please cite the following publications:
