@@ -11,6 +11,10 @@ process RECONSTRUCT_GQI {
     // tuple val(subject), val(is_sz), path(bval), path(bvec), path(b_table), val(has_b_table), path(dwi), path(mask), val(has_mask), val(resample_to)
     tuple val(subject), val(is_sz), path(bval, stageAs: 'aux.bval'), path(bvec, stageAs: 'aux.bvec'), path(b_table, stageAs: 'aux.b_table.txt'), val(has_b_table), path(dwi), path(mask, stageAs: 'aux.mask'), val(has_mask), val(resample_to)
     val metrics
+    path qa_template_1mm
+    path qa_template_2mm
+    path rd_template_1mm
+    path rd_template_2mm
 
     output:
     tuple val(subject), path("model/${subject}.sz.txt"),                                                  emit: qc_dwi
@@ -18,6 +22,7 @@ process RECONSTRUCT_GQI {
     tuple val(subject), path("model/${subject}.odf.gqi.fz.txt"),                                          emit: qc_model
     tuple val(subject), path("model/${subject}.odf.gqi.fz.human.mz"),                                     emit: mapping_mz
     tuple val(subject), path("maps/${subject}.qa.mni.nii.gz"),                                            emit: qa_mni
+    tuple val(subject), path("maps/${subject}.rd.mni.nii.gz"),                                            emit: rd_mni
     tuple val(subject), path("model/${subject}.1Warp.nii.gz"),                                            emit: warp
     tuple val(subject), path("model/${subject}.1InverseWarp.nii.gz"),                                     emit: inverse_warp
     tuple val(subject), path("maps/${subject}.odf.gqi.fz.*.nii.gz"),                                      emit: metric_maps
@@ -73,20 +78,53 @@ process RECONSTRUCT_GQI {
         --source="${subject}.odf.gqi.fz" \\
         --output="${subject}.odf.gqi.fz.txt"
 
-    res=\$(awk -F'\t' 'NR==2 {split(\$3, a, " "); print a[1]}' "\${subject}.odf.gqi.fz.txt")
+    # Read the reconstructed model's resolution, rounding to the nearest available atlas.
+    atlas_res=\$(awk -F'\t' '
+        NR == 1 {
+            for (i = 1; i <= NF; i++)
+                if (tolower(\$i) == "resolution") col = i
+            next
+        }
+        NR == 2 && col {
+            split(\$col, vs, " ")
+            if (vs[1] ~ /^[0-9]*[.]?[0-9]+([eE][+-]?[0-9]+)?\$/ && vs[1] + 0 > 0) {
+                print (vs[1] + 0 < 1.5 ? 1 : 2)
+                valid = 1
+            }
+        }
+        END { if (!valid) exit 1 }
+    ' "${subject}.odf.gqi.fz.txt") || {
+        echo "Error: missing or invalid reconstructed resolution in ${subject}.odf.gqi.fz.txt" >&2
+        exit 1
+    }
+    case "\${atlas_res}" in
+        1) qa_ref="${qa_template_1mm}"; rd_ref="${rd_template_1mm}" ;;
+        2) qa_ref="${qa_template_2mm}"; rd_ref="${rd_template_2mm}" ;;
+    esac
+    echo "Selected \${atlas_res} mm QA/RD atlases from ${subject}.odf.gqi.fz.txt"
 
-    # Warp QA to MNI space (for registration QC)
+    # Export native QA/RD for registration, independently of the requested metric maps.
     dsi_studio --action=exp \\
         --thread_count=${task.cpus} \\
         --source="${subject}.odf.gqi.fz" \\
-        --export=qa,iso --export_to_mni
-    mv "${subject}.odf.gqi.fz.qa.nii.gz" "${subject}.qa.mni.nii.gz"
-    mv "${subject}.odf.gqi.fz.iso.nii.gz" "${subject}.iso.mni.nii.gz"
+        --export=qa,rd
+    mv "${subject}.odf.gqi.fz.qa.nii.gz" "${subject}.qa.nii.gz"
+    mv "${subject}.odf.gqi.fz.rd.nii.gz" "${subject}.rd.nii.gz"
 
-    # Export DSI-Studio's transform as ANTs-style 1Warp / 1InverseWarp NIFTIs.
+    # Register QA and RD together, retaining the mapping name consumed by AutoTrack.
     dsi_studio --action=reg \\
         --thread_count=${task.cpus} \\
-        --to="${subject}.qa.mni.nii.gz,${subject}.iso.mni.nii.gz" \\
+        --source="${subject}.qa.nii.gz,${subject}.rd.nii.gz" \\
+        --to="\${qa_ref},\${rd_ref}" \\
+        --output_mapping="${subject}.odf.gqi.fz.human.mz" \\
+        --resolution=1 --smoothing=0.1
+    mv "${subject}.qa.nii.gz.wp.nii.gz" "${subject}.qa.mni.nii.gz"
+    mv "${subject}.rd.nii.gz.wp.nii.gz" "${subject}.rd.mni.nii.gz"
+
+    # Export forward/inverse coordinate fields from the same multimodal mapping.
+    dsi_studio --action=reg \\
+        --thread_count=${task.cpus} \\
+        --to="\${qa_ref},\${rd_ref}" \\
         --mapping="${subject}.odf.gqi.fz.human.mz" \\
         --output_mapping="${subject}.transform.nii.gz"
     mv "${subject}.transform.nii.gz"     "${subject}.1Warp.nii.gz"
@@ -110,14 +148,20 @@ process RECONSTRUCT_GQI {
         ${subject}.1Warp.nii.gz \\
         ${subject}.1InverseWarp.nii.gz \\
         model/
-    mv ${subject}.qa.mni.nii.gz maps/
+    mv ${subject}.qa.mni.nii.gz ${subject}.rd.mni.nii.gz maps/
     mv ${subject}.odf.gqi.fz.*.nii.gz maps/
 
     # completion marker:
-    if [ -e "model/${subject}.odf.gqi.fz" ] && [ -e "maps/${subject}.qa.mni.nii.gz" ]; then
+    if [ -s "model/${subject}.odf.gqi.fz" ] && \\
+       [ -s "model/${subject}.odf.gqi.fz.human.mz" ] && \\
+       [ -s "model/${subject}.1Warp.nii.gz" ] && \\
+       [ -s "model/${subject}.1InverseWarp.nii.gz" ] && \\
+       [ -s "maps/${subject}.qa.mni.nii.gz" ] && \\
+       [ -s "maps/${subject}.rd.mni.nii.gz" ]; then
         touch model/${subject}.done
     else
-        echo "Warning: RECONSTRUCT_GQI incomplete for ${subject}" >&2
+        echo "Error: RECONSTRUCT_GQI incomplete for ${subject}" >&2
+        exit 1
     fi
     """
 }

@@ -17,6 +17,8 @@ params {
     cortical_atlas_mni:   Path
     mni_qa_template_1mm:  Path
     mni_qa_template_2mm:  Path
+    mni_rd_template_1mm:  Path
+    mni_rd_template_2mm:  Path
     bundle_atlas_dir:     Path
     atlas_bundle_pngs:    Path
     dsi_studio:           String = ''
@@ -114,6 +116,10 @@ workflow {
         params.metrics,
         extra_map_names,
         params.cortical_atlas_mni,
+        params.mni_qa_template_1mm,
+        params.mni_qa_template_2mm,
+        params.mni_rd_template_1mm,
+        params.mni_rd_template_2mm,
         params.output_dir,
         params.subjects_list,
         params.dataset
