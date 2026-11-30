@@ -162,7 +162,7 @@ def main():
         "similarity_percentile": args.similarity_percentile,
         "subjects_list": args.subjects,
         "input_csv": input_csv,
-        "cortical_atlas_mni": f"{pipeline_dir}/atlas/HCP-MMP.nii.gz",
+        "cortical_atlas_mni": f"{pipeline_dir}/atlas/human_CHA.nii.gz",
         "mni_qa_template_1mm": f"{pipeline_dir}/atlas/human_qa.1mm.nii.gz",
         "mni_qa_template_2mm": f"{pipeline_dir}/atlas/human_qa.2mm.nii.gz",
         "atlas_bundle_pngs": atlas_pngs_dir,
