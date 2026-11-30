@@ -55,6 +55,7 @@ process RECONSTRUCT_GQI {
     dsi_studio --action=qc \\
         --thread_count=${task.cpus} \\
         --source="${subject}.sz" \\
+        --check_btable=1 \\
         --output="${subject}.sz.txt"
 
     # Make GQI model
@@ -63,7 +64,6 @@ process RECONSTRUCT_GQI {
         --source="${subject}.sz" \\
         ${mask_arg} \\
         --method=4 --param=1.25 --other_output=all \\
-        --check_btable=1 \\
         ${make_iso_arg} \\
         --output="${subject}.odf.gqi.fz"
 
@@ -72,6 +72,8 @@ process RECONSTRUCT_GQI {
         --thread_count=${task.cpus} \\
         --source="${subject}.odf.gqi.fz" \\
         --output="${subject}.odf.gqi.fz.txt"
+
+    res=\$(awk -F'\t' 'NR==2 {split(\$3, a, " "); print a[1]}' "\${subject}.odf.gqi.fz.txt")
 
     # Warp QA to MNI space (for registration QC)
     dsi_studio --action=exp \\
