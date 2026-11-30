@@ -14,12 +14,19 @@ process SEGMENT_BUNDLES {
     output:
     tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz"),          optional: true, emit: tracts
     tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz.stat.txt"), optional: true, emit: tract_stats
+    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/debug/${subject}.*.nii.gz"), optional: true, emit: debug_rois
+    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.no_result.txt"), optional: true, emit: no_results
     path "${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}_*.done",                                                emit: done
 
 
     script:
     def bundles      = cfg.bundles.join(',')
     def bundles_sh   = cfg.bundles.join(' ')
+    def debug_value  = (cfg.debug ?: '0').toString()
+    if (!(debug_value in ['0', '1'])) {
+        throw new IllegalArgumentException("ATK debug must be 0 or 1 for ${bundles}; got '${debug_value}'")
+    }
+    def debug_arg = debug_value == '1' ? '--debug=1' : ''
     """
     export HOME="\${PWD}/.home"
     export XDG_DATA_HOME="\${PWD}/.xdg_data"
@@ -51,17 +58,32 @@ process SEGMENT_BUNDLES {
         --tip_iteration=${cfg.tip_iteration} \\
         --check_ending=${cfg.check_ending} \\
         --use_roi=${cfg.use_roi} \\
+        ${debug_arg} \\
         --overwrite=0
 
-    # completion markers:
+    # Store each bundle's outputs before marking segmentation complete.
     for b in ${bundles_sh}; do
         mkdir -p "\$b"
-        if [ -e "${subject}.\${b}.tt.gz" ]; then
-            mv "${subject}.\${b}.tt.gz" "\$b/"
-            [ -e "${subject}.\${b}.tt.gz.stat.txt" ] && mv "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
+        prefix="${subject}.\${b}"
+        for suffix in tt.gz tt.gz.stat.txt no_result.txt; do
+            if [ -f "\${prefix}.\${suffix}" ]; then
+                mv "\${prefix}.\${suffix}" "\$b/"
+            fi
+        done
+
+        for region in seed limiting not_end roi roa; do
+            debug_file="\${prefix}.\${region}.nii.gz"
+            if [ -f "\$debug_file" ]; then
+                mkdir -p "\$b/debug"
+                mv "\$debug_file" "\$b/debug/"
+            fi
+        done
+
+        if [ -f "\$b/\${prefix}.tt.gz" ] || [ -f "\$b/\${prefix}.no_result.txt" ]; then
             touch "\$b/${subject}_\${b}.done"
         else
-            echo "Warning: dsi_studio did not produce ${subject}.\${b}.tt.gz" >&2
+            echo "Error: dsi_studio produced neither a tractogram nor a no-result file for ${subject}/\${b}" >&2
+            exit 1
         fi
     done
     """
