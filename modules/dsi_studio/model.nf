@@ -19,6 +19,8 @@ process RECONSTRUCT_GQI {
     output:
     tuple val(subject), path("model/${subject}.sz.txt"),                                                  emit: qc_dwi
     tuple val(subject), path("model/${subject}.odf.gqi.fz"),                                              emit: gqi_model
+    tuple val(subject), path("model/${subject}.full.odf.gqi.fz"),                                         emit: full_gqi_model
+    tuple val(subject), path("model/${subject}.crop.json"),                                               emit: crop_geometry
     tuple val(subject), path("model/${subject}.odf.gqi.fz.txt"),                                          emit: qc_model
     tuple val(subject), path("model/${subject}.odf.gqi.fz.human.mz"),                                     emit: mapping_mz
     tuple val(subject), path("maps/${subject}.qa.mni.nii.gz"),                                            emit: qa_mni
@@ -78,7 +80,7 @@ process RECONSTRUCT_GQI {
         --source="${subject}.odf.gqi.fz" \\
         --output="${subject}.odf.gqi.fz.txt"
 
-    # Read the reconstructed model's resolution, rounding to the nearest available atlas.
+    # Read the reconstructed models resolution, rounding to the nearest available atlas.
     atlas_res=\$(awk -F'\t' '
         NR == 1 {
             for (i = 1; i <= NF; i++)
@@ -121,6 +123,28 @@ process RECONSTRUCT_GQI {
     mv "${subject}.qa.nii.gz.wp.nii.gz" "${subject}.qa.mni.nii.gz"
     mv "${subject}.rd.nii.gz.wp.nii.gz" "${subject}.rd.mni.nii.gz"
 
+    # Keep the full reconstruction; DSI Studio crops a copy onto the .mz source grid.
+    # Python only reads geometry, validates an integer crop, and checks the result.
+    mkdir -p model
+    mv "${subject}.odf.gqi.fz" "model/${subject}.full.odf.gqi.fz"
+    mv "${subject}.odf.gqi.fz.txt" "${subject}.full.odf.gqi.fz.txt"
+    crop_dsi_model.py \\
+        --model "model/${subject}.full.odf.gqi.fz" \\
+        --mapping "${subject}.odf.gqi.fz.human.mz" \\
+        --output "${subject}.odf.gqi.fz" \\
+        --report "model/${subject}.crop.json" \\
+        --thread-count=${task.cpus}
+
+    # AutoTrack rejects a mapping older than its model. Keep the registration bytes
+    # unchanged, but refresh its timestamp after creating the cropped model.
+    touch "${subject}.odf.gqi.fz.human.mz"
+
+    # The published QC report and all requested native metrics describe the cropped grid.
+    dsi_studio --action=qc \\
+        --thread_count=${task.cpus} \\
+        --source="${subject}.odf.gqi.fz" \\
+        --output="${subject}.odf.gqi.fz.txt"
+
     # Export forward/inverse coordinate fields from the same multimodal mapping.
     dsi_studio --action=reg \\
         --thread_count=${task.cpus} \\
@@ -153,6 +177,8 @@ process RECONSTRUCT_GQI {
 
     # completion marker:
     if [ -s "model/${subject}.odf.gqi.fz" ] && \\
+       [ -s "model/${subject}.full.odf.gqi.fz" ] && \\
+       [ -s "model/${subject}.crop.json" ] && \\
        [ -s "model/${subject}.odf.gqi.fz.human.mz" ] && \\
        [ -s "model/${subject}.1Warp.nii.gz" ] && \\
        [ -s "model/${subject}.1InverseWarp.nii.gz" ] && \\
