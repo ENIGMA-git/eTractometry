@@ -50,6 +50,7 @@ workflow DIFFUSION_MODELING {
     )
 
     emit:
+    sz            = RECONSTRUCT_GQI.out.sz
     qc_dwi        = RECONSTRUCT_GQI.out.qc_dwi
     gqi_model     = RECONSTRUCT_GQI.out.gqi_model
     qc_model      = RECONSTRUCT_GQI.out.qc_model

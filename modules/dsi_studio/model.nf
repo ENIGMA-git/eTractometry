@@ -13,6 +13,7 @@ process RECONSTRUCT_GQI {
     val metrics
 
     output:
+    tuple val(subject), path("model/${subject}.sz"),                                                      emit: sz
     tuple val(subject), path("model/${subject}.sz.txt"),                                                  emit: qc_dwi
     tuple val(subject), path("model/${subject}.odf.gqi.fz"),                                              emit: gqi_model
     tuple val(subject), path("model/${subject}.odf.gqi.fz.txt"),                                          emit: qc_model
@@ -101,6 +102,7 @@ process RECONSTRUCT_GQI {
 
     # Outputs out into storeDir subdirs
     mkdir -p model maps
+    ${is_sz ? 'cp -L' : 'mv'} "${subject}.sz" model/
     mv ${subject}.sz.txt \\
         ${subject}.odf.gqi.fz \\
         ${subject}.odf.gqi.fz.txt \\
@@ -112,7 +114,7 @@ process RECONSTRUCT_GQI {
     mv ${subject}.odf.gqi.fz.*.nii.gz maps/
 
     # completion marker:
-    if [ -e "model/${subject}.odf.gqi.fz" ] && [ -e "maps/${subject}.qa.mni.nii.gz" ]; then
+    if [ -e "model/${subject}.sz" ] && [ -e "model/${subject}.odf.gqi.fz" ] && [ -e "maps/${subject}.qa.mni.nii.gz" ]; then
         touch model/${subject}.done
     else
         echo "Warning: RECONSTRUCT_GQI incomplete for ${subject}" >&2
