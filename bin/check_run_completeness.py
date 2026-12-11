@@ -8,13 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-STAGES: dict[str, str] = {
-    "segment":        "tracts/{bundle}/{subject}_{bundle}.done",
-    "bundle_metrics": "density_maps/{bundle}/{subject}_{bundle}.done",
-    "meta":           "MeTA/{bundle}/{subject}_{bundle}.done",
-    "buan":           "BUAN/{bundle}/{subject}_{bundle}.done",
-    "render_qc":      "qc_images/tracts/{bundle}/{subject}_{bundle}.done",
-}
+STAGES: tuple[str, ...] = ("segment", "bundle_metrics", "meta", "buan", "render_qc")
 
 STAGE_COL_W   = 18
 COUNT_COL_W   = 8
@@ -47,16 +41,80 @@ def read_bundles(path: str) -> list[str]:
     return [line.strip() for line in p.read_text().splitlines() if line.strip()]
 
 
+def _subject_metrics(subject_dir: Path, subject: str) -> list[str]:
+    prefix, suffix = f"{subject}.odf.gqi.fz.", ".nii.gz"
+    return [
+        p.name[len(prefix):-len(suffix)]
+        for folder in ("maps", "extra_maps")
+        if (subject_dir / folder).is_dir()
+        for p in (subject_dir / folder).glob(f"{prefix}*{suffix}")
+    ]
+
+
+def _segment_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
+    tract_dir = subject_dir / "tracts" / bundle
+    return (
+        (tract_dir / f"{subject}.{bundle}.tt.gz").is_file()
+        and (tract_dir / f"{subject}.{bundle}.tt.gz.stat.txt").is_file()
+    )
+
+
+def _bundle_metrics_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
+    dm_dir = subject_dir / "density_maps" / bundle
+    prefix = f"{subject}_{bundle}"
+    return (
+        (dm_dir / f"{prefix}.nii.gz").is_file()
+        and (dm_dir / f"{prefix}_density.nii.gz").is_file()
+        and (dm_dir / f"mni_{prefix}_density.nii.gz").is_file()
+        and (dm_dir / f"{prefix}_shape_metrics.csv").is_file()
+        and any(dm_dir.glob(f"{prefix}_similarity*.csv"))
+    )
+
+
+def _meta_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
+    meta_dir = subject_dir / "MeTA" / bundle
+    qc_dir = subject_dir / "qc_images" / "meta" / bundle
+    prefix = f"{subject}_{bundle}"
+    return (
+        (meta_dir / f"{prefix}_segments_average.csv").is_file()
+        and (meta_dir / f"{prefix}_global_core.nii.gz").is_file()
+        and any(meta_dir.glob(f"{prefix}_*_segments_local_all.nii.gz"))
+        and any(meta_dir.glob(f"{prefix}_*_segments_local_core.nii.gz"))
+        and len(list(qc_dir.glob(f"{prefix}_local_core_*.png"))) >= 4
+    )
+
+
+def _buan_complete(subject_dir: Path, subject: str, bundle: str, metrics: list[str]) -> bool:
+    buan_dir = subject_dir / "BUAN" / bundle
+    qc_dir = subject_dir / "qc_images" / "buan" / bundle
+    prefix = f"{subject}_{bundle}"
+    return (
+        bool(metrics)
+        and all((buan_dir / f"{prefix}_{m}.csv").is_file() for m in metrics)
+        and len(list(qc_dir.glob(f"tract_{prefix}_*.png"))) >= 4
+    )
+
+
+def _render_qc_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
+    qc_dir = subject_dir / "qc_images" / "tracts" / bundle
+    return len(list(qc_dir.glob(f"tract_{subject}_{bundle}_*.png"))) >= 4
+
+
 def build_table(subjects_dir: Path, subjects: list[str], bundles: list[str]) -> list[dict]:
     rows = []
     for subject in subjects:
         subject_dir = subjects_dir / subject
+        metrics = _subject_metrics(subject_dir, subject)
         for bundle in bundles:
-            row = {"subject": subject, "bundle": bundle}
-            for stage, fmt in STAGES.items():
-                marker = subject_dir / fmt.format(subject=subject, bundle=bundle)
-                row[stage] = 1 if marker.is_file() else 0
-            rows.append(row)
+            rows.append({
+                "subject":        subject,
+                "bundle":         bundle,
+                "segment":        int(_segment_complete(subject_dir, subject, bundle)),
+                "bundle_metrics": int(_bundle_metrics_complete(subject_dir, subject, bundle)),
+                "meta":           int(_meta_complete(subject_dir, subject, bundle)),
+                "buan":           int(_buan_complete(subject_dir, subject, bundle, metrics)),
+                "render_qc":      int(_render_qc_complete(subject_dir, subject, bundle)),
+            })
     return rows
 
 

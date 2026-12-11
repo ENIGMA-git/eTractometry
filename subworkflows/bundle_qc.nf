@@ -30,17 +30,17 @@ workflow BUNDLE_QC {
     RENDER_BUNDLE_QC(render_in)
 
     tract_bundles = RENDER_BUNDLE_QC.out.tract_qc_pngs
-        .map { subject, bundle, png -> bundle }
+        .map { row -> row[1] }
         .unique()
         .collect()
 
     meta_bundles = meta_qc_pngs_channel
-        .map { subject, bundle, png -> bundle }
+        .map { row -> row[1] }
         .unique()
         .collect()
 
     buan_bundles = buan_qc_pngs_channel
-        .map { subject, bundle, png -> bundle }
+        .map { row -> row[1] }
         .unique()
         .collect()
 

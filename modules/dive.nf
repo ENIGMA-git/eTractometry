@@ -11,8 +11,11 @@ process RENDER_BUNDLE_QC {
     tuple val(subject), val(bundle), path(tract), path(warp), path(qa_mni), val(cam_views)
 
     output:
-    tuple val(subject), val(bundle), path("tract_${subject}_${bundle}_*.png"), optional: true, emit: tract_qc_pngs
-    path "${subject}_${bundle}.done",                                                          emit: done
+    tuple val(subject), val(bundle),
+        path("tract_${subject}_${bundle}_${cam_views[0]}.png"),
+        path("tract_${subject}_${bundle}_${cam_views[1]}.png"),
+        path("tract_${subject}_${bundle}_${cam_views[2]}.png"),
+        path("tract_${subject}_${bundle}_${cam_views[3]}.png"), emit: tract_qc_pngs
 
     script:
     """
@@ -23,12 +26,5 @@ process RENDER_BUNDLE_QC {
         --warp_source dsi_studio \\
         --warp_ref "${qa_mni}" \\
         --output tract_${subject}_${bundle}
-
-    # completion marker:
-    if ls tract_${subject}_${bundle}_*.png >/dev/null 2>&1; then
-        touch ${subject}_${bundle}.done
-    else
-        echo "Warning: RENDER_BUNDLE_QC produced no PNGs for ${subject}/${bundle}" >&2
-    fi
     """
 }

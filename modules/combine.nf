@@ -7,16 +7,16 @@ process AGGREGATE_META_PROFILES {
     label 'medium'
     label 'python_tools'
 
-    tag "${dataset}_${metric}_${roi}"
+    tag "${dataset}"
 
     publishDir "${params.output_dir}/spreadsheets/MeTA", mode: 'link', overwrite: true
 
     input:
-    tuple val(metric), val(roi), path(csvs)
+    path csvs
     val  dataset
 
     output:
-    path "${dataset}_MeTA_${metric}_${roi}.csv", emit: combined
+    path "${dataset}_MeTA_profiles.csv", emit: combined
 
     script:
     """
@@ -24,7 +24,6 @@ process AGGREGATE_META_PROFILES {
     
     combine_metrics.py \\
         --mode meta_profile \\
-        --metrics "${metric}" \\
         --prefix "${dataset}" \\
         --inputs _aggregate_inputs.txt \\
         --output_dir ./

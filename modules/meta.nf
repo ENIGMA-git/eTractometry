@@ -11,10 +11,16 @@ process META_TRACTOMETRY {
     tuple val(subject), val(bundle), path(sbundle), path(maps), path(bundle_mask), path(mbundle), path(inverse_warp), path(qa_mni_ref), val(num_segments), val(segmentation_method), val(cam_views)
 
     output:
-    tuple val(subject), val(bundle), path("MeTA/${bundle}/${subject}_${bundle}_*_segments_average_*.csv"),                 emit: meta_profiles
-    tuple val(subject), val(bundle), path("MeTA/${bundle}/${subject}_${bundle}*.nii.gz"), optional: true,                  emit: meta_volumes
-    tuple val(subject), val(bundle), path("qc_images/meta/${bundle}/${subject}_${bundle}_local_core_*.png"),               emit: meta_qc_pngs
-    path "MeTA/${bundle}/${subject}_${bundle}.done",                                                                       emit: done
+    tuple val(subject), val(bundle), path("MeTA/${bundle}/${subject}_${bundle}_segments_average.csv"), emit: meta_profiles
+    tuple val(subject), val(bundle),
+        path("MeTA/${bundle}/${subject}_${bundle}_global_core.nii.gz"),
+        path("MeTA/${bundle}/${subject}_${bundle}_${num_segments}_segments_local_all.nii.gz"),
+        path("MeTA/${bundle}/${subject}_${bundle}_${num_segments}_segments_local_core.nii.gz"),        emit: meta_volumes
+    tuple val(subject), val(bundle),
+        path("qc_images/meta/${bundle}/${subject}_${bundle}_local_core_${cam_views[0]}.png"),
+        path("qc_images/meta/${bundle}/${subject}_${bundle}_local_core_${cam_views[1]}.png"),
+        path("qc_images/meta/${bundle}/${subject}_${bundle}_local_core_${cam_views[2]}.png"),
+        path("qc_images/meta/${bundle}/${subject}_${bundle}_local_core_${cam_views[3]}.png"),          emit: meta_qc_pngs
 
     script:
     def masks = [
@@ -26,6 +32,7 @@ process META_TRACTOMETRY {
     // Each map is named by the metric in its file name, e.g. <subject>.odf.gqi.fz.dti_fa.nii.gz -> dti_fa
     def map_args  = maps.collect { m -> "\"${m.name.split(/\./)[4]}=${m}\"" }.join(' ')
     def mask_args = masks.collect { roi, mask -> "\"${roi}=${mask}\"" }.join(' ')
+    def qc_pngs   = cam_views.collect { v -> "\"${subject}_${bundle}_local_core_${v}.png\"" }.join(' ')
     """
     # parcellate bundle mask
     meta --subject ${subject} \\
@@ -54,14 +61,11 @@ process META_TRACTOMETRY {
 
     # Outputs out into storeDir subdirs
     mkdir -p MeTA/${bundle} qc_images/meta/${bundle}
-    mv ${subject}_${bundle}_*.{nii.gz,csv} MeTA/${bundle}/ 2>/dev/null || true
-    mv ${subject}_${bundle}_local_core_*.png qc_images/meta/${bundle}/ 2>/dev/null || true
-
-    # Completion marker:
-    if ls MeTA/${bundle}/${subject}_${bundle}_*_segments_average_*.csv >/dev/null 2>&1; then
-        touch MeTA/${bundle}/${subject}_${bundle}.done
-    else
-        echo "Warning: META_TRACTOMETRY produced no CSVs for ${subject}/${bundle}" >&2
-    fi
+    mv "${subject}_${bundle}_segments_average.csv" \\
+        "${subject}_${bundle}_global_core.nii.gz" \\
+        "${subject}_${bundle}_${num_segments}_segments_local_all.nii.gz" \\
+        "${subject}_${bundle}_${num_segments}_segments_local_core.nii.gz" \\
+        MeTA/${bundle}/
+    mv ${qc_pngs} qc_images/meta/${bundle}/
     """
 }

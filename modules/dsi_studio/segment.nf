@@ -1,3 +1,22 @@
+def bundleGroupGlob(bundles) {
+    return bundles.size() > 1 ? "{${bundles.join(',')}}" : bundles[0]
+}
+
+def bundleComplete(base, subject, b) {
+    return file("${base}/${b}/${subject}.${b}.no_result.txt").exists() ||
+        (file("${base}/${b}/${subject}.${b}.tt.gz").exists() && file("${base}/${b}/${subject}.${b}.tt.gz.stat.txt").exists())
+}
+
+def requiredSegmentFile(output_dir, subject, bundles) {
+    def base = "${output_dir}/subjects/${subject}/tracts"
+    def missing = bundles.find { b -> !bundleComplete(base, subject, b) }
+    if (!missing) {
+        return "${bundles[0]}/${subject}.${bundles[0]}.{tt.gz,no_result.txt}"
+    }
+    def has_tt = file("${base}/${missing}/${subject}.${missing}.tt.gz").exists()
+    return "${missing}/${subject}.${missing}.${has_tt ? '{tt.gz.stat.txt,no_result.txt}' : '{tt.gz,no_result.txt}'}"
+}
+
 process SEGMENT_BUNDLES {
 
     label 'medium'
@@ -12,15 +31,18 @@ process SEGMENT_BUNDLES {
     path atlas
 
     output:
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz"),          optional: true, emit: tracts
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz.stat.txt"), optional: true, emit: tract_stats
-    path "${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}_*.done",                                                emit: done
+    tuple val(subject), path("${bundleGroupGlob(cfg.bundles)}/${subject}.*.tt.gz"),          optional: true, emit: tracts
+    tuple val(subject), path("${bundleGroupGlob(cfg.bundles)}/${subject}.*.tt.gz.stat.txt"), optional: true, emit: tract_stats
+    path "${bundleGroupGlob(cfg.bundles)}/${subject}.*.no_result.txt",                       optional: true
+    path "${requiredSegmentFile(params.output_dir, subject, cfg.bundles)}"
 
 
     script:
+    def threads      = Math.max(1, task.cpus - 1)
     def bundles      = cfg.bundles.join(',')
     def bundles_sh   = cfg.bundles.join(' ')
     """
+    export OMP_NUM_THREADS=${task.cpus}
     export HOME="\${PWD}/.home"
     export XDG_DATA_HOME="\${PWD}/.xdg_data"
     export XDG_CACHE_HOME="\${PWD}/.xdg_cache"
@@ -35,7 +57,7 @@ process SEGMENT_BUNDLES {
     
     # segment bundles for subject (group key: ${cfg.bundles[0]})
     dsi_studio --action=atk \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${model}" \\
         --output="./" \\
         --tractography_atlas="${atlas}/human.tt.gz" \\
@@ -53,15 +75,13 @@ process SEGMENT_BUNDLES {
         --use_roi=${cfg.use_roi} \\
         --overwrite=0
 
-    # completion markers:
+    # outputs out into storeDir subdirs:
     for b in ${bundles_sh}; do
         mkdir -p "\$b"
-        if [ -e "${subject}.\${b}.tt.gz" ]; then
-            mv "${subject}.\${b}.tt.gz" "\$b/"
-            [ -e "${subject}.\${b}.tt.gz.stat.txt" ] && mv "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
-            touch "\$b/${subject}_\${b}.done"
+        if [ -e "${subject}.\${b}.no_result.txt" ]; then
+            mv "${subject}.\${b}.no_result.txt" "\$b/"
         else
-            echo "Warning: dsi_studio did not produce ${subject}.\${b}.tt.gz" >&2
+            mv "${subject}.\${b}.tt.gz" "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
         fi
     done
     """
