@@ -8,15 +8,10 @@ from collections import defaultdict
 
 DEFAULT_METRICS = ["dti_fa", "md", "ad", "rd", "qa", "gfa", "iso", "rdi", "qir", "rd1", "rd2", "nrdi02L", "nrdi04L"]
 
-def parse_meta_profile(stem, metrics):
-    # <subject>_<bundle>_<metric>_segments_average_<roi>, roi: local_all, local_core, global_all or global_core
-    m = re.match(r"^(.+)_segments_average_((?:local|global)_(?:all|core))$", stem)
-    if not m:
-        return None
-    for metric in sorted(metrics, key=len, reverse=True):
-        if m.group(1).endswith("_" + metric):
-            return {"metric": metric, "roi": m.group(2)}
-    return None
+
+def parse_meta_profile(stem):
+    # Filename: <subject>_<bundle>_segments_average
+    return {} if stem.endswith("_segments_average") else None
 
 
 def parse_buan_profile(stem, metrics):
@@ -62,14 +57,14 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     prefix = f"{args.prefix}_" if args.prefix else ""
 
-    # inputs by (metric, roi) / (metric,) / () depending on mode.
+    # inputs by (metric,) / () depending on mode.
     buckets = defaultdict(list)
     for path in all_inputs:
         p = Path(path)
         stem = p.stem
         if args.mode == "meta_profile":
-            info = parse_meta_profile(stem, metrics)
-            key = (info["metric"], info["roi"]) if info else None
+            info = parse_meta_profile(stem)
+            key = () if info is not None else None
         elif args.mode == "buan_profile":
             info = parse_buan_profile(stem, metrics)
             key = (info["metric"],) if info else None
@@ -89,16 +84,15 @@ def main():
         print("ERROR: no input files matched the requested mode.", file=sys.stderr)
         sys.exit(1)
 
-    # Concatenate and sort by (subjectID, bundle, segment)
+    # Concatenate and sort by (subjectID, bundle, roi, metric, segment)
     for key, paths in sorted(buckets.items()):
         combined = pd.concat([pd.read_csv(p) for p in sorted(paths)], ignore_index=True)
-        sort_cols = [c for c in ("subjectID", "bundle", "segment") if c in combined.columns]
+        sort_cols = [c for c in ("subjectID", "bundle", "roi", "metric", "segment") if c in combined.columns]
         if sort_cols:
             combined = combined.sort_values(sort_cols, kind="mergesort").reset_index(drop=True)
 
         if args.mode == "meta_profile":
-            metric, roi = key
-            out = out_dir / f"{prefix}MeTA_{metric}_{roi}.csv"
+            out = out_dir / f"{prefix}MeTA_profiles.csv"
         elif args.mode == "buan_profile":
             (metric,) = key
             out = out_dir / f"{prefix}BUAN_{metric}.csv"
