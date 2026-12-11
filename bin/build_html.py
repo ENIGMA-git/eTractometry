@@ -1261,7 +1261,7 @@ function queueImageLoad(img) {
 
 function loadVisibleImages() {
     for (let img of document.querySelectorAll("img[data-src]")) {
-        if (img.closest(".snap")?.style.display !== "none") queueImageLoad(img);
+        if (!img.closest("[hidden]")) queueImageLoad(img);
     }
 }
 
@@ -1291,9 +1291,7 @@ function subjectFilterAllows(subject) {
 }
 
 function applySubjectFilter(subject) {
-    let cached = qcCache[subject];
-    let isVisible = subjectFilterAllows(subject);
-    cached.snap.style.display = isVisible ? "" : "none";
+    qcCache[subject].subj.hidden = !subjectFilterAllows(subject);
 }
 
 function updateStatusFilterSummary() {
@@ -1393,11 +1391,16 @@ function renderSubject([subject, pattern, figures, isOutlier], index) {
     reasonRow.append(reasonSelect, commentInput);
     controlPanel.append(qcInput, reasonRow);
     section.appendChild(controlPanel);
+    let subj = makeElement("div");
+    if (document.getElementById("atlas-mode")) {
+        subj.appendChild(makeElement("div", { class: "blank snap" }));
+    }
     snap.appendChild(section);
+    subj.appendChild(snap);
 
-    qcCache[subject] = { isOutlier, snap, section, flag, reasonSelect, commentInput, buttons: [...buttons.children] };
+    qcCache[subject] = { isOutlier, subj, section, flag, reasonSelect, commentInput, buttons: [...buttons.children] };
     updateHighlight(subject);
-    return snap;
+    return subj;
 }
 
 function getBatchCount() {
