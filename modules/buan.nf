@@ -5,7 +5,7 @@ def requiredBuanCsv(output_dir, subject, bundle, metric_maps) {
 
 process BUAN_TRACTOMETRY {
 
-    label 'light'
+    label 'medium'
     label 'python_tools'
 
     tag "${subject}_${bundle}"
