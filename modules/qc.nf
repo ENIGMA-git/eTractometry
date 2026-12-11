@@ -1,3 +1,8 @@
+def requiredModelQcPng(output_dir, subject, metric_maps) {
+    def paths = ["${subject}_QA-MNI_HCP-MMP.png"] + [metric_maps].flatten().collect { m -> "${m.name}.png" }
+    return paths.find { p -> !file("${output_dir}/subjects/${subject}/qc_images/maps/${p}").exists() } ?: paths[0]
+}
+
 process RENDER_MODEL_QC {
 
     label 'minimal'
@@ -13,7 +18,7 @@ process RENDER_MODEL_QC {
 
     output:
     tuple val(subject), path("${subject}*.png"), emit: model_qc_pngs
-    path "${subject}.done",                      emit: done
+    path "${requiredModelQcPng(params.output_dir, subject, metric_maps)}"
 
     script:
     """
@@ -29,13 +34,6 @@ process RENDER_MODEL_QC {
             --image "\${map}" \\
             --output_file "\$(basename \${map}).png"
     done
-
-    # Completion marker:
-    if ls ${subject}*.png >/dev/null 2>&1; then
-        touch ${subject}.done
-    else
-        echo "Warning: RENDER_MODEL_QC produced no PNGs for ${subject}" >&2
-    fi
     """
 }
 
