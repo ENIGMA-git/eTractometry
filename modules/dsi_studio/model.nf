@@ -39,14 +39,15 @@ process RECONSTRUCT_GQI {
     path "${requiredGqiMap(params.output_dir, subject, metrics)}"
 
     script:
-    def sz_name      = "${subject}.sz"
-    def req_metrics  = parseMetrics(metrics)
-    def map_files    = req_metrics.collect { m -> "\"${subject}.odf.gqi.fz.${m}.nii.gz\"" }.join(' ')
+    def sz_name       = "${subject}.sz"
+    def threads       = Math.max(1, task.cpus - 1)
+    def req_metrics   = parseMetrics(metrics)
+    def map_files     = req_metrics.collect { m -> "\"${subject}.odf.gqi.fz.${m}.nii.gz\"" }.join(' ')
     def gradient_args = has_b_table ? "--b_table=\"${b_table}\"" : "--bval=\"${bval}\" --bvec=\"${bvec}\""
     def src_step = is_sz
         ? "[ \"${dwi}\" = \"${sz_name}\" ] || ln -sf \"${dwi}\" \"${sz_name}\""
         : """dsi_studio --action=src \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source=\"${dwi}\" \\
         ${gradient_args} \\
         --output=\"${sz_name}\""""
@@ -55,6 +56,7 @@ process RECONSTRUCT_GQI {
     def mask_arg     = has_mask ? "--mask=\"${mask}\"" : ''
     def make_iso_arg = resample_to.toString() == '0' ? '' : "--make_isotropic=${resample_to}"
     """
+    export OMP_NUM_THREADS=${task.cpus}
     export HOME="\${PWD}/.home"
     export XDG_DATA_HOME="\${PWD}/.xdg_data"
     export XDG_CACHE_HOME="\${PWD}/.xdg_cache"
@@ -70,13 +72,13 @@ process RECONSTRUCT_GQI {
 
     # QC source
     dsi_studio --action=qc \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${subject}.sz" \\
         --output="${subject}.sz.txt"
 
     # Make GQI model
     dsi_studio --action=rec \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${subject}.sz" \\
         ${mask_arg} \\
         --method=4 --param=1.25 --other_output=all \\
@@ -86,13 +88,13 @@ process RECONSTRUCT_GQI {
 
     # QC GQI
     dsi_studio --action=qc \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${subject}.odf.gqi.fz" \\
         --output="${subject}.odf.gqi.fz.txt"
 
     # Warp QA to MNI space (for registration QC)
     dsi_studio --action=exp \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${subject}.odf.gqi.fz" \\
         --export=qa,iso --export_to_mni
     mv "${subject}.odf.gqi.fz.qa.nii.gz" "${subject}.qa.mni.nii.gz"
@@ -100,7 +102,7 @@ process RECONSTRUCT_GQI {
 
     # Export DSI-Studio's transform as ANTs-style 1Warp / 1InverseWarp NIFTIs.
     dsi_studio --action=reg \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --to="${subject}.qa.mni.nii.gz,${subject}.iso.mni.nii.gz" \\
         --mapping="${subject}.odf.gqi.fz.human.mz" \\
         --output_mapping="${subject}.transform.nii.gz"
@@ -109,7 +111,7 @@ process RECONSTRUCT_GQI {
 
     for m in ${req_metrics.join(' ')}; do
         dsi_studio --action=exp \\
-            --thread_count=${task.cpus - 1} \\
+            --thread_count=${threads} \\
             --source="${subject}.odf.gqi.fz" \\
             --export="\${m}"
     done
