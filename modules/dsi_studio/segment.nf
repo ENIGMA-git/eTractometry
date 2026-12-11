@@ -38,9 +38,11 @@ process SEGMENT_BUNDLES {
 
 
     script:
+    def threads      = Math.max(1, task.cpus - 1)
     def bundles      = cfg.bundles.join(',')
     def bundles_sh   = cfg.bundles.join(' ')
     """
+    export OMP_NUM_THREADS=${task.cpus}
     export HOME="\${PWD}/.home"
     export XDG_DATA_HOME="\${PWD}/.xdg_data"
     export XDG_CACHE_HOME="\${PWD}/.xdg_cache"
@@ -55,7 +57,7 @@ process SEGMENT_BUNDLES {
     
     # segment bundles for subject (group key: ${cfg.bundles[0]})
     dsi_studio --action=atk \\
-        --thread_count=${task.cpus - 1} \\
+        --thread_count=${threads} \\
         --source="${model}" \\
         --output="./" \\
         --tractography_atlas="${atlas}/human.tt.gz" \\
