@@ -35,7 +35,7 @@ workflow BUNDLE_QC {
         .collect()
 
     meta_bundles = meta_qc_pngs_channel
-        .map { subject, bundle, png -> bundle }
+        .map { row -> row[1] }
         .unique()
         .collect()
 
