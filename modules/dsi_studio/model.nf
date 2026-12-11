@@ -1,3 +1,17 @@
+def parseMetrics(metrics) {
+    return metrics.tokenize(',').collect { it.trim() }.findAll { it }
+}
+
+def gqiMapGlob(subject, metrics) {
+    def req = parseMetrics(metrics)
+    return "maps/${subject}.odf.gqi.fz.${req.size() > 1 ? '{' + req.join(',') + '}' : req[0]}.nii.gz"
+}
+
+def requiredGqiMap(output_dir, subject, metrics) {
+    def paths = parseMetrics(metrics).collect { m -> "maps/${subject}.odf.gqi.fz.${m}.nii.gz" }
+    return paths.find { p -> !file("${output_dir}/subjects/${subject}/${p}").exists() } ?: paths[0]
+}
+
 process RECONSTRUCT_GQI {
 
     label 'medium'
@@ -21,11 +35,13 @@ process RECONSTRUCT_GQI {
     tuple val(subject), path("maps/${subject}.qa.mni.nii.gz"),                                            emit: qa_mni
     tuple val(subject), path("model/${subject}.1Warp.nii.gz"),                                            emit: warp
     tuple val(subject), path("model/${subject}.1InverseWarp.nii.gz"),                                     emit: inverse_warp
-    tuple val(subject), path("maps/${subject}.odf.gqi.fz.*.nii.gz"),                                      emit: metric_maps
-    path "model/${subject}.done",                                                                         emit: done
+    tuple val(subject), path("${gqiMapGlob(subject, metrics)}"),                                          emit: metric_maps
+    path "${requiredGqiMap(params.output_dir, subject, metrics)}"
 
     script:
-    def sz_name = "${subject}.sz"
+    def sz_name      = "${subject}.sz"
+    def req_metrics  = parseMetrics(metrics)
+    def map_files    = req_metrics.collect { m -> "\"${subject}.odf.gqi.fz.${m}.nii.gz\"" }.join(' ')
     def gradient_args = has_b_table ? "--b_table=\"${b_table}\"" : "--bval=\"${bval}\" --bvec=\"${bvec}\""
     def src_step = is_sz
         ? "[ \"${dwi}\" = \"${sz_name}\" ] || ln -sf \"${dwi}\" \"${sz_name}\""
@@ -91,33 +107,23 @@ process RECONSTRUCT_GQI {
     mv "${subject}.transform.nii.gz"     "${subject}.1Warp.nii.gz"
     mv "${subject}.transform.inv.nii.gz" "${subject}.1InverseWarp.nii.gz"
 
-    IFS=',' read -ra REQ_METRICS <<< "${metrics}"
-    for m in "\${REQ_METRICS[@]}"; do
+    for m in ${req_metrics.join(' ')}; do
         dsi_studio --action=exp \\
             --thread_count=${task.cpus - 1} \\
             --source="${subject}.odf.gqi.fz" \\
-            --export="\${m}" \\
-        || echo "Warning: metric '\${m}' unavailable for ${subject}; skipping" >&2
+            --export="\${m}"
     done
 
     # Outputs out into storeDir subdirs
     mkdir -p model maps
     ${is_sz ? 'cp -L' : 'mv'} "${subject}.sz" model/
-    mv ${subject}.sz.txt \\
-        ${subject}.odf.gqi.fz \\
-        ${subject}.odf.gqi.fz.txt \\
-        ${subject}.odf.gqi.fz.human.mz \\
-        ${subject}.1Warp.nii.gz \\
-        ${subject}.1InverseWarp.nii.gz \\
+    mv "${subject}.sz.txt" \\
+        "${subject}.odf.gqi.fz" \\
+        "${subject}.odf.gqi.fz.txt" \\
+        "${subject}.odf.gqi.fz.human.mz" \\
+        "${subject}.1Warp.nii.gz" \\
+        "${subject}.1InverseWarp.nii.gz" \\
         model/
-    mv ${subject}.qa.mni.nii.gz maps/
-    mv ${subject}.odf.gqi.fz.*.nii.gz maps/
-
-    # completion marker:
-    if [ -e "model/${subject}.sz" ] && [ -e "model/${subject}.odf.gqi.fz" ] && [ -e "maps/${subject}.qa.mni.nii.gz" ]; then
-        touch model/${subject}.done
-    else
-        echo "Warning: RECONSTRUCT_GQI incomplete for ${subject}" >&2
-    fi
+    mv "${subject}.qa.mni.nii.gz" ${map_files} maps/
     """
 }
