@@ -109,21 +109,10 @@ workflow TRACTOMETRY {
         meta_profiles_ch = META_TRACTOMETRY.out.meta_profiles
         meta_qc_pngs_ch  = META_TRACTOMETRY.out.meta_qc_pngs
 
-        meta_in_per_metric_roi = META_TRACTOMETRY.out.meta_profiles
-            .map { subject, bundle, csvs -> csvs }
-            .flatten()
-            .map { csv ->
-                def stem = csv.simpleName
-                def m    = (stem =~ /^(.+)_segments_average_((?:local|global)_(?:all|core))$/)
-                if (!m) return null
-                def stripped = m[0][1]
-                def roi      = m[0][2]
-                def metric   = metrics_by_len.find { stripped.endsWith('_' + it) }
-                metric ? tuple(metric, roi, csv) : null
-            }
-            .filter { it != null }
-            .groupTuple(by: [0, 1])
-        AGGREGATE_META_PROFILES(meta_in_per_metric_roi, dataset)
+        meta_csvs = META_TRACTOMETRY.out.meta_profiles
+            .map { subject, bundle, csv -> csv }
+            .collect()
+        AGGREGATE_META_PROFILES(meta_csvs, dataset)
     }
 
     // BUAN
