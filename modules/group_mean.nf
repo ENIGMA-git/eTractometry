@@ -56,6 +56,20 @@ process GROUP_MEAN_BUNDLE {
     """
 }
 
+def parsePercentiles(similarity_percentile) {
+    return similarity_percentile.tokenize(',').collect { it.trim() }.findAll { it }
+}
+
+def similarityGlob(subject, bundle, similarity_percentile) {
+    def pcts = parsePercentiles(similarity_percentile)
+    return "density_maps/${bundle}/${subject}_${bundle}_similarity${pcts.size() > 1 ? '{' + pcts.join(',') + '}' : pcts[0]}.csv"
+}
+
+def requiredSimilarityCsv(output_dir, subject, bundle, similarity_percentile) {
+    def paths = parsePercentiles(similarity_percentile).collect { p -> "density_maps/${bundle}/${subject}_${bundle}_similarity${p}.csv" }
+    return paths.find { p -> !file("${output_dir}/subjects/${subject}/${p}").exists() } ?: paths[0]
+}
+
 process BUNDLE_METRICS {
 
     label 'medium'
@@ -73,16 +87,14 @@ process BUNDLE_METRICS {
     tuple val(subject), val(bundle), path("density_maps/${bundle}/${subject}_${bundle}_density.nii.gz"),        emit: density_map
     tuple val(subject), val(bundle), path("density_maps/${bundle}/mni_${subject}_${bundle}_density.nii.gz"),    emit: density_map_mni
     tuple val(subject), val(bundle), path("density_maps/${bundle}/${subject}_${bundle}_shape_metrics.csv"),     emit: shape_metrics
-    tuple val(subject), val(bundle), path("density_maps/${bundle}/${subject}_${bundle}_similarity*.csv"),       emit: similarity
-    path "density_maps/${bundle}/${subject}_${bundle}.done",                                                    emit: done
+    tuple val(subject), val(bundle), path("${similarityGlob(subject, bundle, params.similarity_percentile)}"),  emit: similarity
+    path "${requiredSimilarityCsv(params.output_dir, subject, bundle, params.similarity_percentile)}"
 
     script:
-    def refs_dm_string = refs_dm.join(" ")
-    def percentiles = params.similarity_percentile
-        .tokenize(',')
-        .collect { it.trim() }
-        .findAll { it }
+    def refs_dm_string   = refs_dm.join(" ")
+    def percentiles      = parsePercentiles(params.similarity_percentile)
     def percentiles_bash = percentiles.join(' ')
+    def sim_csvs         = percentiles.collect { p -> "\"${subject}_${bundle}_similarity${p}.csv\"" }.join(' ')
 
     """
     # density map of subject tractogram (subject space).
@@ -124,16 +136,7 @@ process BUNDLE_METRICS {
         "${subject}_${bundle}_density.nii.gz" \\
         "mni_${subject}_${bundle}_density.nii.gz" \\
         "${subject}_${bundle}_shape_metrics.csv" \\
+        ${sim_csvs} \\
         density_maps/${bundle}/
-    mv ${subject}_${bundle}_similarity*.csv density_maps/${bundle}/
-
-    # Completion marker:
-    expected=\$(echo ${percentiles_bash} | wc -w)
-    actual=\$(ls density_maps/${bundle}/${subject}_${bundle}_similarity*.csv 2>/dev/null | wc -l)
-    if [ "\${actual}" -eq "\${expected}" ]; then
-        touch density_maps/${bundle}/${subject}_${bundle}.done
-    else
-        echo "Warning: BUNDLE_METRICS produced \${actual}/\${expected} similarity CSVs for ${subject}/${bundle}" >&2
-    fi
     """
 }
