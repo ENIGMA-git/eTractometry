@@ -6,7 +6,7 @@ import pandas as pd
 from pathlib import Path
 from collections import defaultdict
 
-DEFAULT_METRICS = ["dti_fa", "md", "ad", "rd", "qa", "gfa", "iso", "rdi", "qir", "rd1", "rd2", "nrdi02L", "nrdi04L"]
+DEFAULT_METRICS = ["dti_fa", "md", "ad", "rd"]
 
 
 def parse_meta_profile(stem):
