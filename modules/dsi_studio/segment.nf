@@ -1,6 +1,20 @@
+def bundleGroupGlob(bundles) {
+    return bundles.size() > 1 ? "{${bundles.join(',')}}" : bundles[0]
+}
+
+def bundleComplete(base, subject, b) {
+    return file("${base}/${b}/${subject}.${b}.no_result.txt").exists() ||
+        (file("${base}/${b}/${subject}.${b}.tt.gz").exists() && file("${base}/${b}/${subject}.${b}.tt.gz.stat.txt").exists())
+}
+
 def requiredSegmentFile(output_dir, subject, bundles) {
-    def paths = bundles.collectMany { b -> ["${b}/${subject}.${b}.tt.gz", "${b}/${subject}.${b}.tt.gz.stat.txt"] }
-    return paths.find { p -> !file("${output_dir}/subjects/${subject}/tracts/${p}").exists() } ?: paths[0]
+    def base = "${output_dir}/subjects/${subject}/tracts"
+    def missing = bundles.find { b -> !bundleComplete(base, subject, b) }
+    if (!missing) {
+        return "${bundles[0]}/${subject}.${bundles[0]}.{tt.gz,no_result.txt}"
+    }
+    def has_tt = file("${base}/${missing}/${subject}.${missing}.tt.gz").exists()
+    return "${missing}/${subject}.${missing}.${has_tt ? '{tt.gz.stat.txt,no_result.txt}' : '{tt.gz,no_result.txt}'}"
 }
 
 process SEGMENT_BUNDLES {
@@ -17,8 +31,9 @@ process SEGMENT_BUNDLES {
     path atlas
 
     output:
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz"),          emit: tracts
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz.stat.txt"), emit: tract_stats
+    tuple val(subject), path("${bundleGroupGlob(cfg.bundles)}/${subject}.*.tt.gz"),          optional: true, emit: tracts
+    tuple val(subject), path("${bundleGroupGlob(cfg.bundles)}/${subject}.*.tt.gz.stat.txt"), optional: true, emit: tract_stats
+    path "${bundleGroupGlob(cfg.bundles)}/${subject}.*.no_result.txt",                       optional: true
     path "${requiredSegmentFile(params.output_dir, subject, cfg.bundles)}"
 
 
@@ -61,7 +76,11 @@ process SEGMENT_BUNDLES {
     # outputs out into storeDir subdirs:
     for b in ${bundles_sh}; do
         mkdir -p "\$b"
-        mv "${subject}.\${b}.tt.gz" "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
+        if [ -e "${subject}.\${b}.no_result.txt" ]; then
+            mv "${subject}.\${b}.no_result.txt" "\$b/"
+        else
+            mv "${subject}.\${b}.tt.gz" "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
+        fi
     done
     """
 }
