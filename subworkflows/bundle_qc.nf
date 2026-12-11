@@ -40,7 +40,7 @@ workflow BUNDLE_QC {
         .collect()
 
     buan_bundles = buan_qc_pngs_channel
-        .map { subject, bundle, png -> bundle }
+        .map { row -> row[1] }
         .unique()
         .collect()
 
