@@ -27,7 +27,7 @@ def parse_args():
     parser.add_argument("--b_table", help="DSI-Studio b-table path (b-value and x y z per volume). Used instead of --bval/--bvec when given.")
 
     parser.add_argument("--profile", help="Comma-separated Nextflow profiles: one executor (local, sge, slurm, pbs, pbspro, lsf), and one engine that provides DSI-Studio and the Python tools (conda, apptainer, hybrid) e.g. local,conda.")
-    parser.add_argument("--queue", help="Cluster queue. Required for cluster executors.")
+    parser.add_argument("--queue", help="Cluster queue or partition (uses scheduler default when omitted).")
     parser.add_argument("--n_parallel", type=int, default=600, help="Maximum number of queued or running jobs")
     parser.add_argument("--dsi_studio", help="Path to the DSI-Studio executable. Required with the conda engine.")
     parser.add_argument("--conda_env", help="Path to the conda environment with the Python packages. Required with the conda and hybrid engines.")
@@ -67,8 +67,6 @@ def parse_args():
     if len(executors) != 1 or len(engines) != 1:
         parser.error("--profile must include exactly one executor (local, sge, slurm, pbs, pbspro, lsf) and one engine (conda, apptainer, hybrid).")
     executor, engine = executors[0], engines[0]
-    if executor != "local" and args.queue is None:
-        parser.error(f"--queue is required with the {executor} executor.")
     if engine in ("conda", "hybrid") and args.conda_env is None:
         parser.error(f"--conda_env is required with the {engine} engine.")
     if engine == "conda" and args.dsi_studio is None:
