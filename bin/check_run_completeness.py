@@ -12,7 +12,7 @@ STAGES: dict[str, str] = {
     "segment":        "tracts/{bundle}/{subject}_{bundle}.done",
     "bundle_metrics": "density_maps/{bundle}/{subject}_{bundle}.done",
     "meta":           "MeTA/{bundle}/{subject}_{bundle}_segments_average.csv",
-    "buan":           "BUAN/{bundle}/{subject}_{bundle}.done",
+    "buan":           "BUAN/{bundle}",
     "render_qc":      "qc_images/tracts/{bundle}/{subject}_{bundle}.done",
 }
 
@@ -47,6 +47,16 @@ def read_bundles(path: str) -> list[str]:
     return [line.strip() for line in p.read_text().splitlines() if line.strip()]
 
 
+def _subject_metrics(subject_dir: Path, subject: str) -> list[str]:
+    prefix, suffix = f"{subject}.odf.gqi.fz.", ".nii.gz"
+    return [
+        p.name[len(prefix):-len(suffix)]
+        for folder in ("maps", "extra_maps")
+        if (subject_dir / folder).is_dir()
+        for p in (subject_dir / folder).glob(f"{prefix}*{suffix}")
+    ]
+
+
 def _meta_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
     meta_dir = subject_dir / "MeTA" / bundle
     qc_dir = subject_dir / "qc_images" / "meta" / bundle
@@ -60,15 +70,29 @@ def _meta_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
     )
 
 
+def _buan_complete(subject_dir: Path, subject: str, bundle: str, metrics: list[str]) -> bool:
+    buan_dir = subject_dir / "BUAN" / bundle
+    qc_dir = subject_dir / "qc_images" / "buan" / bundle
+    prefix = f"{subject}_{bundle}"
+    return (
+        bool(metrics)
+        and all((buan_dir / f"{prefix}_{m}.csv").is_file() for m in metrics)
+        and len(list(qc_dir.glob(f"tract_{prefix}_*.png"))) >= 4
+    )
+
+
 def build_table(subjects_dir: Path, subjects: list[str], bundles: list[str]) -> list[dict]:
     rows = []
     for subject in subjects:
         subject_dir = subjects_dir / subject
+        metrics = _subject_metrics(subject_dir, subject)
         for bundle in bundles:
             row = {"subject": subject, "bundle": bundle}
             for stage, fmt in STAGES.items():
                 if stage == "meta":
                     row[stage] = 1 if _meta_complete(subject_dir, subject, bundle) else 0
+                elif stage == "buan":
+                    row[stage] = 1 if _buan_complete(subject_dir, subject, bundle, metrics) else 0
                 else:
                     marker = subject_dir / fmt.format(subject=subject, bundle=bundle)
                     row[stage] = 1 if marker.is_file() else 0
