@@ -1,3 +1,8 @@
+def requiredSegmentFile(output_dir, subject, bundles) {
+    def paths = bundles.collectMany { b -> ["${b}/${subject}.${b}.tt.gz", "${b}/${subject}.${b}.tt.gz.stat.txt"] }
+    return paths.find { p -> !file("${output_dir}/subjects/${subject}/tracts/${p}").exists() } ?: paths[0]
+}
+
 process SEGMENT_BUNDLES {
 
     label 'medium'
@@ -12,9 +17,9 @@ process SEGMENT_BUNDLES {
     path atlas
 
     output:
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz"),          optional: true, emit: tracts
-    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz.stat.txt"), optional: true, emit: tract_stats
-    path "${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}_*.done",                                                emit: done
+    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz"),          emit: tracts
+    tuple val(subject), path("${cfg.bundles.size() > 1 ? '{' + cfg.bundles.join(',') + '}' : cfg.bundles[0]}/${subject}.*.tt.gz.stat.txt"), emit: tract_stats
+    path "${requiredSegmentFile(params.output_dir, subject, cfg.bundles)}"
 
 
     script:
@@ -53,16 +58,10 @@ process SEGMENT_BUNDLES {
         --use_roi=${cfg.use_roi} \\
         --overwrite=0
 
-    # completion markers:
+    # outputs out into storeDir subdirs:
     for b in ${bundles_sh}; do
         mkdir -p "\$b"
-        if [ -e "${subject}.\${b}.tt.gz" ]; then
-            mv "${subject}.\${b}.tt.gz" "\$b/"
-            [ -e "${subject}.\${b}.tt.gz.stat.txt" ] && mv "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
-            touch "\$b/${subject}_\${b}.done"
-        else
-            echo "Warning: dsi_studio did not produce ${subject}.\${b}.tt.gz" >&2
-        fi
+        mv "${subject}.\${b}.tt.gz" "${subject}.\${b}.tt.gz.stat.txt" "\$b/"
     done
     """
 }
