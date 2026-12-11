@@ -11,7 +11,7 @@ from typing import Iterable
 STAGES: dict[str, str] = {
     "segment":        "tracts/{bundle}/{subject}_{bundle}.done",
     "bundle_metrics": "density_maps/{bundle}/{subject}_{bundle}.done",
-    "meta":           "MeTA/{bundle}/{subject}_{bundle}.done",
+    "meta":           "MeTA/{bundle}/{subject}_{bundle}_segments_average.csv",
     "buan":           "BUAN/{bundle}/{subject}_{bundle}.done",
     "render_qc":      "qc_images/tracts/{bundle}/{subject}_{bundle}.done",
 }
@@ -47,6 +47,19 @@ def read_bundles(path: str) -> list[str]:
     return [line.strip() for line in p.read_text().splitlines() if line.strip()]
 
 
+def _meta_complete(subject_dir: Path, subject: str, bundle: str) -> bool:
+    meta_dir = subject_dir / "MeTA" / bundle
+    qc_dir = subject_dir / "qc_images" / "meta" / bundle
+    prefix = f"{subject}_{bundle}"
+    return (
+        (meta_dir / f"{prefix}_segments_average.csv").is_file()
+        and (meta_dir / f"{prefix}_global_core.nii.gz").is_file()
+        and any(meta_dir.glob(f"{prefix}_*_segments_local_all.nii.gz"))
+        and any(meta_dir.glob(f"{prefix}_*_segments_local_core.nii.gz"))
+        and len(list(qc_dir.glob(f"{prefix}_local_core_*.png"))) >= 4
+    )
+
+
 def build_table(subjects_dir: Path, subjects: list[str], bundles: list[str]) -> list[dict]:
     rows = []
     for subject in subjects:
@@ -54,8 +67,11 @@ def build_table(subjects_dir: Path, subjects: list[str], bundles: list[str]) -> 
         for bundle in bundles:
             row = {"subject": subject, "bundle": bundle}
             for stage, fmt in STAGES.items():
-                marker = subject_dir / fmt.format(subject=subject, bundle=bundle)
-                row[stage] = 1 if marker.is_file() else 0
+                if stage == "meta":
+                    row[stage] = 1 if _meta_complete(subject_dir, subject, bundle) else 0
+                else:
+                    marker = subject_dir / fmt.format(subject=subject, bundle=bundle)
+                    row[stage] = 1 if marker.is_file() else 0
             rows.append(row)
     return rows
 
