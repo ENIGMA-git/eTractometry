@@ -16,7 +16,7 @@ process AGGREGATE_META_PROFILES {
     val  dataset
 
     output:
-    path "${dataset}_MeTA_*.csv", emit: combined
+    path "${dataset}_MeTA_profiles.csv", emit: combined
 
     script:
     """
