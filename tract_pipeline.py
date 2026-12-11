@@ -34,7 +34,7 @@ def parse_args():
 
     parser.add_argument("--methods", default="meta", help="Comma-separated tractometry methods: meta (Medial Tractography Analysis), buan (Bundle Analytics), or none to stop after diffusion modeling and bundle segmentation.")
     parser.add_argument("--bundles", default="primary", help="Comma-separated bundles to run: a category from configs/bundles.config (default primary), all, or bundle group or bundle names or name prefixes, e.g. Association, Association_Cingulum, Association_ArcuateFasciculusL.")
-    parser.add_argument("--metrics", default="dti_fa,md,ad,rd,qa,gfa,iso,rdi,qir,rd1,rd2,nrdi02L,nrdi04L", help="Comma-separated diffusion metric maps exported from the DSI-Studio GQI model.")
+    parser.add_argument("--metrics", default="dti_fa,md,ad,rd", help="Comma-separated diffusion metric maps exported from the DSI-Studio GQI model.")
     parser.add_argument("--extra_maps", nargs="+", help="Extra subject-space metric maps (e.g. NODDI) sampled along each bundle with the --metrics maps, as name=path pattern pairs, e.g. icvf=/data/{subject}_icvf.nii.gz odi=/data/{subject}_odi.nii.gz.")
     parser.add_argument("--similarity_percentile", default="50", help="Comma-separated percentile thresholds in [0, 100] applied to each subject's MNI-space bundle density map before comparing it with the HCP1065 atlas bundle; 50 is always included.")
 
