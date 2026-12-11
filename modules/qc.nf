@@ -21,7 +21,7 @@ process RENDER_MODEL_QC {
     slice_figs.py \\
         --image ${qa_mni} \\
         --atlas ${cortical_atlas_mni} \\
-        --output_file "./${subject}_QA-MNI_HCP-MMP.png"
+        --output_file "./${subject}_registration.png"
 
     # render diffusion images
     for map in ${metric_maps}; do
@@ -75,7 +75,7 @@ process BUILD_DIFFUSION_HTML {
         --output "./" \\
         --group ${group} \\
         --rel_dir "${out_dir}/QC_HTML/maps" \\
-        --figures_path_format "${out_dir}/subjects/{subject}/qc_images/maps/{subject}_QA-MNI_HCP-MMP.png" \\
+        --figures_path_format "${out_dir}/subjects/{subject}/qc_images/maps/{subject}_registration.png" \\
         --figure_names registration --subjects ${subjects} -n 1 --aspect_ratio 2.9
 
     """
