@@ -82,7 +82,7 @@ process RECONSTRUCT_GQI {
         --source="${subject}.sz" \\
         ${mask_arg} \\
         --method=4 --param=1.25 --other_output=all \\
-        --check_btable=1 \\
+        --check_btable=0 \\
         ${make_iso_arg} \\
         --output="${subject}.odf.gqi.fz"
 
