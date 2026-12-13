@@ -43,7 +43,7 @@ def plot_3views(mri, output, atlas=None, alpha=0.5, num_slices=3):
         for row, (img, lab) in enumerate(zip(imgs, labs)):
             ax = axes[row, col]
             ax.imshow(img, cmap="gray")
-            ax.imshow(np.ma.masked_where(lab == 0, lab), cmap="Wistia", alpha=alpha)
+            ax.contour(lab != 0, levels=[0.5], colors="gold", linewidths=2)
             ax.axis("off")
             if name in ("Coronal", "Axial"):
                 # assuming RAS
