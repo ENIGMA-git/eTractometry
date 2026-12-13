@@ -18,8 +18,10 @@ workflow DIFFUSION_MODELING {
     main:
     
     RECONSTRUCT_GQI(
-        subject_inputs, 
-        metrics
+        subject_inputs,
+        metrics,
+        file("${projectDir}/atlas/human_QA_1mm.nii.gz"),
+        file("${projectDir}/atlas/human_ISO_1mm.nii.gz")
     )
 
     // Subject-space extra maps (e.g. NODDI) on the GQI grid; subjects missing one are profiled without it
