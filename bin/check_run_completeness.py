@@ -67,7 +67,6 @@ def _bundle_metrics_complete(subject_dir: Path, subject: str, bundle: str) -> bo
         and (dm_dir / f"{prefix}_density.nii.gz").is_file()
         and (dm_dir / f"mni_{prefix}_density.nii.gz").is_file()
         and (dm_dir / f"{prefix}_shape_metrics.csv").is_file()
-        and any(dm_dir.glob(f"{prefix}_similarity*.csv"))
     )
 
 
