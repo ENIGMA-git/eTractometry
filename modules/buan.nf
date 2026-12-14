@@ -1,5 +1,5 @@
 def requiredBuanCsv(output_dir, subject, bundle, metric_maps) {
-    def paths = [metric_maps].flatten().collect { m -> "BUAN/${bundle}/${subject}_${bundle}_${m.name.split(/\./)[4]}.csv" }
+    def paths = [metric_maps].flatten().collect { m -> "BUAN/${bundle}/${subject}_${bundle}_${m.name - (subject + '.odf.gqi.fz.') - '.nii.gz'}.csv" }
     return paths.find { p -> !file("${output_dir}/subjects/${subject}/${p}").exists() } ?: paths[0]
 }
 
@@ -25,7 +25,7 @@ process BUAN_TRACTOMETRY {
         path("qc_images/buan/${bundle}/tract_${subject}_${bundle}_${cam_views[3]}.png"), emit: buan_qc_pngs
 
     script:
-    def csv_outputs = [metric_maps].flatten().collect { m -> "\"${subject}_${bundle}_${m.name.split(/\./)[4]}.csv\"" }.join(' ')
+    def csv_outputs = [metric_maps].flatten().collect { m -> "\"${subject}_${bundle}_${m.name - (subject + '.odf.gqi.fz.') - '.nii.gz'}.csv\"" }.join(' ')
     def qc_pngs     = cam_views.collect { v -> "\"tract_${subject}_${bundle}_${v}.png\"" }.join(' ')
     """
     # Along tract profiles
