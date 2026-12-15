@@ -58,15 +58,15 @@ process BUILD_DIFFUSION_HTML {
     path "*.csv", optional: true, emit: csv
 
     script:
+    def map_names = metrics.tokenize(',').collect { it.trim() }.findAll { it }.join(' ')
     """
-    maps=${metrics}
     # make HTML pages for diffusion metrics
     build_html.py \\
         --output "./" \\
         --group ${group} \\
         --rel_dir "${out_dir}/QC_HTML/maps" \\
         --figures_path_format "${out_dir}/subjects/{subject}/qc_images/maps/{subject}.odf.gqi.fz.{figure_name}.nii.gz.png" \\
-        --figure_names \${maps//,/ } --subjects ${subjects} -n 1 --aspect_ratio 2.9
+        --figure_names ${map_names} --subjects ${subjects} -n 1 --aspect_ratio 2.9
 
     # make HTML page for registration
     build_html.py \\
@@ -166,7 +166,7 @@ process BUILD_TRACT_HTML {
     path subjects
     val group
     val atlas_bundle_pngs
-    path similarity
+    val similarity
 
     output:
     path "*.html", emit: html
@@ -176,6 +176,7 @@ process BUILD_TRACT_HTML {
     bundle_list
 
     script:
+    def sim_args = similarity ? "--similarity_metrics \"${similarity[0]}\" --flag_outliers" : ''
     """
     build_html.py \\
         --output "./" \\
@@ -184,7 +185,6 @@ process BUILD_TRACT_HTML {
         --mean_path_format '${out_dir}/group_mean/qc_imgs/{figure_name}/${group}_{figure_name}_*.png' \\
         --atlas_path_format '${atlas_bundle_pngs}/{figure_name}/{figure_name}_*.png' \\
         --figures_path_format '${out_dir}/subjects/{subject}/qc_images/tracts/{figure_name}/tract_{subject}_{figure_name}_*.png' \\
-        --figure_names ${bundle_list.join(' ')} --subjects ${subjects} \\
-        --similarity_metrics ${similarity} --flag_outliers
+        --figure_names ${bundle_list.join(' ')} --subjects ${subjects} ${sim_args}
     """
 }

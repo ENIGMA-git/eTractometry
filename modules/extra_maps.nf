@@ -20,7 +20,7 @@ process IMPORT_EXTRA_MAPS {
     mkdir -p extra_maps
     resample_maps.py \\
         --maps ${maps} \\
-        --reference "${gqi_maps[0]}" \\
+        --reference "${[gqi_maps].flatten()[0]}" \\
         --outputs ${outputs.join(' ')}
     """
 }

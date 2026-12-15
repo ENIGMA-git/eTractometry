@@ -52,8 +52,8 @@ workflow TRACTOMETRY {
         .map { subject, bundle, sbundle, maps, inv_warp, qa_mni ->
             tuple(bundle, subject, sbundle, maps, inv_warp, qa_mni) }
         .combine(atlas_density_refs, by: 0)
-        .map { bundle, subject, sbundle, maps, inv_warp, qa_mni, refs_dm ->
-            tuple(subject, bundle, sbundle, maps, inv_warp, qa_mni, refs_dm) }
+        .map { bundle, subject, sbundle, maps, inv_warp, qa_mni, has_refs, refs_dm ->
+            tuple(subject, bundle, sbundle, maps, inv_warp, qa_mni, has_refs, refs_dm) }
     BUNDLE_METRICS(bundle_metrics_in)
 
     bundle_mask_ch   = BUNDLE_METRICS.out.bundle_mask

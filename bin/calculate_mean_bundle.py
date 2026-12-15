@@ -31,7 +31,7 @@ def calculate_mean_density_map(dm_paths, template, group, bundle, output_dir):
     resampled = 0
     for subject_path in dm_paths:
         img = nib.load(subject_path)
-        if img.shape != template.shape:
+        if img.shape != template.shape or not np.allclose(img.affine, template.affine, atol=1e-4):
             img = resample_from_to(img, template, order=1)
             resampled += 1
         dm_sum = dm_sum + img.get_fdata()
@@ -39,7 +39,8 @@ def calculate_mean_density_map(dm_paths, template, group, bundle, output_dir):
         print(f"Resampled {resampled}/{len(dm_paths)} subject density maps to the canonical grid.")
 
     # normalize the density map sum
-    dm_prob = (dm_sum-np.min(dm_sum))/(np.max(dm_sum)-np.min(dm_sum))
+    span = np.ptp(dm_sum)
+    dm_prob = (dm_sum - np.min(dm_sum)) / span if span > 0 else np.zeros_like(dm_sum)
 
     # Save the average density map as NIFTI
     nifti_path = os.path.join(output_dir, f"{group}_{bundle}_group_mean.nii.gz")

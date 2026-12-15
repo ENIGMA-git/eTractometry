@@ -30,7 +30,7 @@ process META_TRACTOMETRY {
         global_core: "${subject}_${bundle}_global_core.nii.gz",
     ]
     // Each map is named by the metric in its file name, e.g. <subject>.odf.gqi.fz.dti_fa.nii.gz -> dti_fa
-    def map_args  = maps.collect { m -> "\"${m.name.split(/\./)[4]}=${m}\"" }.join(' ')
+    def map_args  = [maps].flatten().collect { m -> "\"${m.name - (subject + '.odf.gqi.fz.') - '.nii.gz'}=${m}\"" }.join(' ')
     def mask_args = masks.collect { roi, mask -> "\"${roi}=${mask}\"" }.join(' ')
     def qc_pngs   = cam_views.collect { v -> "\"${subject}_${bundle}_local_core_${v}.png\"" }.join(' ')
     """

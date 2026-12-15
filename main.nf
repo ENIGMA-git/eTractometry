@@ -84,11 +84,6 @@ workflow {
         .fromPath('atlas/full/tt_gz/*.tt.gz')
         .map { tract -> tuple(tract.simpleName, file(tract)) }
 
-    atlas_density_refs = channel
-        .fromPath('atlas/mean_density_map/*/HCP1065.*.mask.{1,2}mm.nii.gz')
-        .map { f -> tuple(f.parent.name, file(f)) }
-        .groupTuple()
-
     // --bundles : all, a category, or bundle group / bundle names or name prefixes
     def selection = params.bundle_selection.tokenize(',').collect { t -> t.trim() }
     def unknown = selection.findAll { t -> !params.bundles.any { group, cfg -> cfg.bundles.any { b -> selects(t, group, cfg, b) } } }
@@ -98,6 +93,14 @@ workflow {
     def selected_groups = params.bundles
         .collect { group, cfg -> cfg + [bundles: cfg.bundles.findAll { b -> selection.any { t -> selects(t, group, cfg, b) } }] }
         .findAll { cfg -> cfg.bundles }
+    def selected_bundles = selected_groups.collectMany { cfg -> cfg.bundles }
+
+    atlas_density_refs = channel
+        .from(selected_bundles)
+        .map { b ->
+            def refs = files("atlas/mean_density_map/${b}/HCP1065.${b}.mask.{1,2}mm.nii.gz")
+            tuple(b, refs.size() == 2, refs.size() == 2 ? refs : [file(params.mni_qa_template_1mm)])
+        }
 
     bundle_group_configs = channel.from(selected_groups)
 
@@ -165,7 +168,7 @@ workflow {
         TRACTOMETRY.out.buan_qc_pngs.collect().ifEmpty([]),
         params.output_dir,
         file(params.input_csv),
-        selected_groups.collectMany { cfg -> cfg.bundles },
+        selected_bundles,
         params.dataset
     )
 }

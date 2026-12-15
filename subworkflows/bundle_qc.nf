@@ -44,7 +44,7 @@ workflow BUNDLE_QC {
         .unique()
         .collect()
 
-    similarity50 = similarity.filter { it -> it.name.contains("50") }
+    similarity50 = similarity.filter { it -> it.name.contains("50") }.collect().ifEmpty([])
 
     // tract HTML
     BUILD_TRACT_HTML(

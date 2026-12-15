@@ -58,6 +58,7 @@ workflow DIFFUSION_MODELING {
     qc_model      = RECONSTRUCT_GQI.out.qc_model
     mapping_mz    = RECONSTRUCT_GQI.out.mapping_mz
     qa_mni        = RECONSTRUCT_GQI.out.qa_mni
+    iso_mni       = RECONSTRUCT_GQI.out.iso_mni
     warp          = RECONSTRUCT_GQI.out.warp
     inverse_warp  = RECONSTRUCT_GQI.out.inverse_warp
     metric_maps   = metric_maps
