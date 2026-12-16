@@ -22,26 +22,29 @@ process RECONSTRUCT_GQI {
     storeDir "${params.output_dir}/subjects/${subject}"
 
     input:
-    // tuple val(subject), val(is_sz), path(bval), path(bvec), path(b_table), val(has_b_table), path(dwi), path(mask), val(has_mask), val(resample_to)
     tuple val(subject), val(is_sz), path(bval, stageAs: 'aux.bval'), path(bvec, stageAs: 'aux.bvec'), path(b_table, stageAs: 'aux.b_table.txt'), val(has_b_table), path(dwi), path(mask, stageAs: 'aux.mask'), val(has_mask), val(resample_to)
     val metrics
+    path mni_qa_template
+    path mni_iso_template
 
     output:
-    tuple val(subject), path("model/${subject}.sz"),                                                      emit: sz
-    tuple val(subject), path("model/${subject}.sz.txt"),                                                  emit: qc_dwi
-    tuple val(subject), path("model/${subject}.odf.gqi.fz"),                                              emit: gqi_model
-    tuple val(subject), path("model/${subject}.odf.gqi.fz.txt"),                                          emit: qc_model
-    tuple val(subject), path("model/${subject}.odf.gqi.fz.human.mz"),                                     emit: mapping_mz
-    tuple val(subject), path("maps/${subject}.qa.mni.nii.gz"),                                            emit: qa_mni
-    tuple val(subject), path("model/${subject}.1Warp.nii.gz"),                                            emit: warp
-    tuple val(subject), path("model/${subject}.1InverseWarp.nii.gz"),                                     emit: inverse_warp
-    tuple val(subject), path("${gqiMapGlob(subject, metrics)}"),                                          emit: metric_maps
+    tuple val(subject), path("model/${subject}.sz"),                    emit: sz
+    tuple val(subject), path("model/${subject}.sz.txt"),                emit: qc_dwi
+    tuple val(subject), path("model/${subject}.odf.gqi.fz"),            emit: gqi_model
+    tuple val(subject), path("model/${subject}.odf.gqi.fz.txt"),        emit: qc_model
+    tuple val(subject), path("model/${subject}.odf.gqi.fz.human.mz"),   emit: mapping_mz
+    tuple val(subject), path("maps/${subject}.qa.mni.nii.gz"),          emit: qa_mni
+    tuple val(subject), path("maps/${subject}.iso.mni.nii.gz"),         emit: iso_mni
+    tuple val(subject), path("model/${subject}.1Warp.nii.gz"),          emit: warp
+    tuple val(subject), path("model/${subject}.1InverseWarp.nii.gz"),   emit: inverse_warp
+    tuple val(subject), path("${gqiMapGlob(subject, metrics)}"),        emit: metric_maps
     path "${requiredGqiMap(params.output_dir, subject, metrics)}"
 
     script:
     def sz_name       = "${subject}.sz"
     def threads       = Math.max(1, task.cpus - 1)
     def req_metrics   = parseMetrics(metrics)
+    def exp_metrics   = (['qa', 'iso'] + req_metrics).unique().join(',')
     def map_files     = req_metrics.collect { m -> "\"${subject}.odf.gqi.fz.${m}.nii.gz\"" }.join(' ')
     def gradient_args = has_b_table ? "--b_table=\"${b_table}\"" : "--bval=\"${bval}\" --bvec=\"${bvec}\""
     def src_step = is_sz
@@ -76,45 +79,55 @@ process RECONSTRUCT_GQI {
         --source="${subject}.sz" \\
         --output="${subject}.sz.txt"
 
-    # Make GQI model
+    # Create GQI model and QC
     dsi_studio --action=rec \\
         --thread_count=${threads} \\
         --source="${subject}.sz" \\
         ${mask_arg} \\
         --method=4 --param=1.25 --other_output=all \\
-        --check_btable=0 \\
+        --check_btable=1 \\
         ${make_iso_arg} \\
         --output="${subject}.odf.gqi.fz"
 
-    # QC GQI
     dsi_studio --action=qc \\
         --thread_count=${threads} \\
         --source="${subject}.odf.gqi.fz" \\
         --output="${subject}.odf.gqi.fz.txt"
 
-    # Warp QA to MNI space (for registration QC)
+    # Export QA, ISO, and requested diffusion metric maps
     dsi_studio --action=exp \\
         --thread_count=${threads} \\
         --source="${subject}.odf.gqi.fz" \\
-        --export=qa,iso --export_to_mni
-    mv "${subject}.odf.gqi.fz.qa.nii.gz" "${subject}.qa.mni.nii.gz"
-    mv "${subject}.odf.gqi.fz.iso.nii.gz" "${subject}.iso.mni.nii.gz"
+        --export=${exp_metrics}
+    cp "${subject}.odf.gqi.fz.qa.nii.gz"  "${subject}.qa.nii.gz"
+    cp "${subject}.odf.gqi.fz.iso.nii.gz" "${subject}.iso.nii.gz"
 
-    # Export DSI-Studio's transform as ANTs-style 1Warp / 1InverseWarp NIFTIs.
+    # Register QA + ISO to human MNI templates
     dsi_studio --action=reg \\
         --thread_count=${threads} \\
-        --to="${subject}.qa.mni.nii.gz,${subject}.iso.mni.nii.gz" \\
+        --source="${subject}.qa.nii.gz,${subject}.iso.nii.gz" \\
+        --to="${mni_qa_template},${mni_iso_template}" \\
+        --match_vs=0 --reg_type=1 \\
+        --cost_function=corr --resolution=1.0 \\
+        --smoothing=0.10 --speed=0.30 \\
+        --large_deform=0 --overwrite=1 \\
+        --output_mapping="${subject}.odf.gqi.fz.human.mz"
+
+    # Restore .mz subject space to full .fz grid for ATK and full-grid NIfTI warps
+    restore_mz_grid.py \\
+        --mz "${subject}.odf.gqi.fz.human.mz" \\
+        --fz "${subject}.odf.gqi.fz"
+
+    # Warp full-grid QA and ISO to MNI and export 1Warp / 1InverseWarp NIfTIs
+    dsi_studio --action=reg \\
+        --thread_count=${threads} \\
+        --source="${subject}.qa.nii.gz,${subject}.iso.nii.gz" \\
         --mapping="${subject}.odf.gqi.fz.human.mz" \\
         --output_mapping="${subject}.transform.nii.gz"
+    mv "${subject}.qa.nii.gz.wp.nii.gz"  "${subject}.qa.mni.nii.gz"
+    mv "${subject}.iso.nii.gz.wp.nii.gz" "${subject}.iso.mni.nii.gz"
     mv "${subject}.transform.nii.gz"     "${subject}.1Warp.nii.gz"
     mv "${subject}.transform.inv.nii.gz" "${subject}.1InverseWarp.nii.gz"
-
-    for m in ${req_metrics.join(' ')}; do
-        dsi_studio --action=exp \\
-            --thread_count=${threads} \\
-            --source="${subject}.odf.gqi.fz" \\
-            --export="\${m}"
-    done
 
     # Outputs out into storeDir subdirs
     mkdir -p model maps
@@ -126,6 +139,6 @@ process RECONSTRUCT_GQI {
         "${subject}.1Warp.nii.gz" \\
         "${subject}.1InverseWarp.nii.gz" \\
         model/
-    mv "${subject}.qa.mni.nii.gz" ${map_files} maps/
+    mv "${subject}.qa.mni.nii.gz" "${subject}.iso.mni.nii.gz" ${map_files} maps/
     """
 }
