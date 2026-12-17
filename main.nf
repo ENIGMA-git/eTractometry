@@ -14,11 +14,13 @@ params {
     methods:              String
     output_dir:           Path
     subjects_list:        Path
+    atlas:                Path
     cortical_atlas_mni:   Path
     mni_qa_template_1mm:  Path
     mni_qa_template_2mm:  Path
     bundle_atlas_dir:     Path
     atlas_bundle_pngs:    Path
+    container:            String = ''
     dsi_studio:           String = ''
     conda_env:            String = ''
     similarity_percentile: String = '50'
@@ -81,7 +83,7 @@ workflow {
         .filter { _subject, names, _maps -> names }
         
     atlas_bundles = channel
-        .fromPath('atlas/full/tt_gz/*.tt.gz')
+        .fromPath("${params.atlas}/full/tt_gz/*.tt.gz")
         .map { tract -> tuple(tract.simpleName, file(tract)) }
 
     // --bundles : all, a category, or bundle group / bundle names or name prefixes
@@ -98,7 +100,7 @@ workflow {
     atlas_density_refs = channel
         .from(selected_bundles)
         .map { b ->
-            def refs = files("atlas/mean_density_map/${b}/HCP1065.${b}.mask.{1,2}mm.nii.gz")
+            def refs = files("${params.atlas}/mean_density_map/${b}/HCP1065.${b}.mask.{1,2}mm.nii.gz")
             tuple(b, refs.size() == 2, refs.size() == 2 ? refs : [file(params.mni_qa_template_1mm)])
         }
 
@@ -117,6 +119,8 @@ workflow {
         params.metrics,
         extra_map_names,
         params.cortical_atlas_mni,
+        file("${params.atlas}/human_QA_1mm.nii.gz"),
+        file("${params.atlas}/human_ISO_1mm.nii.gz"),
         params.output_dir,
         params.subjects_list,
         params.dataset
