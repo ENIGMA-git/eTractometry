@@ -14,6 +14,10 @@ from datetime import datetime
 logging.basicConfig(stream=sys.stdout, format='%(asctime)s,%(msecs)d [%(levelname)s] %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S', encoding='utf-8', level=logging.INFO, force=True)
 
+ATLAS_CONTENTS = ("HCP-MMP.nii.gz", "human_qa.1mm.nii.gz", "human_qa.2mm.nii.gz", "human_QA_1mm.nii.gz", "human_ISO_1mm.nii.gz",
+    "full/tt_gz", "full/pngs", "sparse/human.tt.gz", "sparse/human.txt", "sparse/human_roi.nii.gz", "sparse/human_roi.txt",
+    "sparse/human_roa.nii.gz", "sparse/human_roa.txt")
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="The ENIGMA-Tractometry Toolbox: an end-to-end pipeline for white matter bundle segmentation, along-tract profiling (MeTA, BUAN), and visual QC reports.")
@@ -25,8 +29,10 @@ def parse_args():
     parser.add_argument("--bval", help="b-value file (FSL format) path. Required for NIfTI DWI.")
     parser.add_argument("--bvec", help="b-vector file (FSL format gradient directions) path. Required for NIfTI DWI.")
     parser.add_argument("--b_table", help="DSI-Studio b-table path (b-value and x y z per volume). Used instead of --bval/--bvec when given.")
+    parser.add_argument("--atlas", help="eTractometry atlas directory (defaults to ./atlas in this repository).")
 
-    parser.add_argument("--profile", help="Comma-separated Nextflow profiles: one executor (local, sge, slurm, pbs, pbspro, lsf), and one engine that provides DSI-Studio and the Python tools (conda, apptainer, hybrid) e.g. local,conda.")
+    parser.add_argument("--profile", help="Comma-separated Nextflow profiles: one executor (local, sge, slurm, pbs, pbspro, lsf), and one engine (docker, apptainer, singularity, conda, hybrid) e.g. local,apptainer.")
+    parser.add_argument("--container", help="eTractometry container: .sif file or URI for apptainer/singularity/hybrid (defaults to bin/eTractometry.sif), or Docker image for docker (defaults to etractometry:1.0.0).")
     parser.add_argument("--queue", help="Cluster queue or partition (uses scheduler default when omitted).")
     parser.add_argument("--n_parallel", type=int, default=600, help="Maximum number of queued or running jobs")
     parser.add_argument("--dsi_studio", help="Path to the DSI-Studio executable. Required with the conda engine.")
@@ -45,7 +51,8 @@ def parse_args():
     parser.add_argument("--clean", action="store_true", help="Remove all Nextflow files of the latest run, including logs and cache, and exit.")
     args = parser.parse_args()
 
-    for name in ("output_dir", "subjects", "dwi", "mask", "bval", "bvec", "b_table", "dsi_studio", "conda_env"):
+    pipeline_dir = os.path.dirname(os.path.abspath(__file__))
+    for name in ("output_dir", "subjects", "dwi", "mask", "bval", "bvec", "b_table", "atlas", "dsi_studio", "conda_env"):
         if getattr(args, name) is not None:
             setattr(args, name, os.path.abspath(getattr(args, name)))
     if shutil.which("nextflow") is None:
@@ -61,11 +68,16 @@ def parse_args():
     if not args.dwi.endswith(".sz") and (args.mask is None or (args.b_table is None and None in (args.bval, args.bvec))):
         parser.error("--mask and either --b_table or --bval/--bvec are required for NIfTI input.")
 
+    args.atlas = args.atlas or f"{pipeline_dir}/atlas"
+    missing_atlas = [name for name in ATLAS_CONTENTS if not os.path.exists(f"{args.atlas}/{name}")]
+    if missing_atlas:
+        parser.error(f"--atlas {args.atlas} is missing: {', '.join(missing_atlas)}")
+
     profiles = args.profile.split(",")
     executors = [p for p in profiles if p in ("local", "sge", "slurm", "pbs", "pbspro", "lsf")]
-    engines = [p for p in profiles if p in ("conda", "apptainer", "hybrid")]
+    engines = [p for p in profiles if p in ("docker", "apptainer", "singularity", "conda", "hybrid")]
     if len(executors) != 1 or len(engines) != 1:
-        parser.error("--profile must include exactly one executor (local, sge, slurm, pbs, pbspro, lsf) and one engine (conda, apptainer, hybrid).")
+        parser.error("--profile must include exactly one executor (local, sge, slurm, pbs, pbspro, lsf) and one engine (docker, apptainer, singularity, conda, hybrid).")
     executor, engine = executors[0], engines[0]
     if engine in ("conda", "hybrid") and args.conda_env is None:
         parser.error(f"--conda_env is required with the {engine} engine.")
@@ -75,6 +87,14 @@ def parse_args():
         parser.error(f"--conda_env directory not found: {args.conda_env}")
     if args.dsi_studio is not None and shutil.which(args.dsi_studio) is None:
         parser.error(f"--dsi_studio is not an executable file: {args.dsi_studio}")
+    if engine == "docker":
+        args.container = args.container or "etractometry:1.0.0"
+    elif engine in ("apptainer", "singularity", "hybrid"):
+        args.container = args.container or f"{pipeline_dir}/bin/eTractometry.sif"
+        if "://" not in args.container:
+            args.container = os.path.abspath(args.container)
+            if not os.path.isfile(args.container):
+                parser.error(f"--container .sif file not found: {args.container}")
 
     if args.n_parallel < 1:
         parser.error("--n_parallel must be a positive integer.")
@@ -138,7 +158,7 @@ def main():
         sys.exit("Failed to collect the input files.")
 
     atlas_pngs_dir = f"{args.output_dir}/QC_HTML/atlas_pngs"
-    shutil.copytree(f"{pipeline_dir}/atlas/full/pngs", atlas_pngs_dir, dirs_exist_ok=True)
+    shutil.copytree(f"{args.atlas}/full/pngs", atlas_pngs_dir, dirs_exist_ok=True)
 
     ## Launch Nextflow:
     nf_cmd = ["nextflow", "run", "main.nf", "-profile", args.profile, "-queue-size", str(args.n_parallel), "-ansi-log", str(args.ansi_log).lower(),
@@ -160,11 +180,13 @@ def main():
         "similarity_percentile": args.similarity_percentile,
         "subjects_list": args.subjects,
         "input_csv": input_csv,
-        "cortical_atlas_mni": f"{pipeline_dir}/atlas/HCP-MMP.nii.gz",
-        "mni_qa_template_1mm": f"{pipeline_dir}/atlas/human_qa.1mm.nii.gz",
-        "mni_qa_template_2mm": f"{pipeline_dir}/atlas/human_qa.2mm.nii.gz",
+        "atlas": args.atlas,
+        "cortical_atlas_mni": f"{args.atlas}/HCP-MMP.nii.gz",
+        "mni_qa_template_1mm": f"{args.atlas}/human_qa.1mm.nii.gz",
+        "mni_qa_template_2mm": f"{args.atlas}/human_qa.2mm.nii.gz",
         "atlas_bundle_pngs": atlas_pngs_dir,
-        "bundle_atlas_dir": f"{pipeline_dir}/atlas/sparse",
+        "bundle_atlas_dir": f"{args.atlas}/sparse",
+        "container": args.container,
         "dsi_studio": args.dsi_studio,
         "conda_env": args.conda_env
     }

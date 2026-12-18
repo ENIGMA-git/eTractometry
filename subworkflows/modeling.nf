@@ -11,6 +11,8 @@ workflow DIFFUSION_MODELING {
     metrics
     extra_map_names
     cortical_atlas_mni
+    mni_reg_qa_1mm
+    mni_reg_iso_1mm
     output_dir
     subjects_list
     dataset
@@ -20,8 +22,8 @@ workflow DIFFUSION_MODELING {
     RECONSTRUCT_GQI(
         subject_inputs,
         metrics,
-        file("${projectDir}/atlas/human_QA_1mm.nii.gz"),
-        file("${projectDir}/atlas/human_ISO_1mm.nii.gz")
+        mni_reg_qa_1mm,
+        mni_reg_iso_1mm
     )
 
     // Subject-space extra maps (e.g. NODDI) on the GQI grid; subjects missing one are profiled without it
